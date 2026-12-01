@@ -1,15 +1,21 @@
-# Departman ajanlarını Windows'ta ~/.claude altına kurar (tekrar çalıştırmak güvenli).
+# Installs or updates the agent team under ~/.claude on Windows (safe to re-run).
 $ErrorActionPreference = "Stop"
 $src = $PSScriptRoot
 $claude = Join-Path $HOME ".claude"
 $agents = Join-Path $claude "agents"
 New-Item -ItemType Directory -Force -Path $agents | Out-Null
-Copy-Item (Join-Path $src "agents\*.md") $agents -Force
-$md = Join-Path $claude "CLAUDE.md"
-$existing = if (Test-Path $md) { Get-Content $md -Raw -Encoding UTF8 } else { "" }
-if ($existing -notmatch "(?m)^# Departman ajanları") {
-  $block = Get-Content (Join-Path $src "claude-md\departmanlar.md") -Raw -Encoding UTF8
-  $utf8 = New-Object System.Text.UTF8Encoding($false)
-  [System.IO.File]::AppendAllText($md, "`n" + $block, $utf8)
+# Remove agents from the previous version (only these names)
+foreach ($old in "ui","backend","database","tester","security") {
+  $f = Join-Path $agents "$old.md"; if (Test-Path $f) { Remove-Item $f }
 }
-Write-Host "Departman ajanlari kuruldu:" (Get-ChildItem (Join-Path $src "agents") -Name)
+Copy-Item (Join-Path $src "agents\*.md") $agents -Force
+# Replace the team section in CLAUDE.md with the current one
+$md = Join-Path $claude "CLAUDE.md"
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$t = if (Test-Path $md) { [System.IO.File]::ReadAllText($md, $utf8) } else { "" }
+$t = $t -replace "`r`n", "`n"
+$t = [regex]::Replace($t, "(?ms)\n*^# (Departman ajanlar\u0131|Ajan ekibi)\n.*?(?=^# |\z)", "`n")
+$block = [System.IO.File]::ReadAllText((Join-Path $src "claude-md\ekip.md"), $utf8).Trim()
+$t = if ($t.Trim()) { $t.TrimEnd() + "`n`n" + $block + "`n" } else { $block + "`n" }
+[System.IO.File]::WriteAllText($md, $t, $utf8)
+Write-Host "Ajan ekibi kuruldu:" ((Get-ChildItem (Join-Path $src "agents") -Name) -replace '\.md$','')
